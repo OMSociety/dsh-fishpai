@@ -10,6 +10,20 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### 变更
+
+- 开发依赖 `@deepseek-ai/cordis` 升至 4.1.0，与 DSH 宿主内置版本一致。
+- 文章导入的 HTML 解析依赖 `cheerio` 升至 1.2.0。
+- 包的 `engines` 只声明 DSH 宿主版本，运行时 Node 由宿主提供。
+
+### Changed
+
+- The `@deepseek-ai/cordis` development dependency moves to 4.1.0, matching the version bundled with the DSH host.
+- `cheerio`, the HTML parser behind article import, moves to 1.2.0.
+- The package's `engines` declares only the DSH host version; the host supplies the Node runtime.
+
 ## [2.2.1] - 2026-11-27
 
 ### 变更

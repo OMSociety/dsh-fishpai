@@ -6,7 +6,7 @@ Markdown 管线的 8 个兼容性约束不许"修好"、以及"绝不静默覆�
 
 ## 本地跑起来
 
-项目使用 Node ≥ 20（CI 用 22）与 npm。`cheerio@1.0.0` 承担导入解析；`playwright-core` 用于维护者构建正式 README 预览；`@deepseek-ai/dsh-storage-domain` 是宿主可选提供的 peer。
+开发用 Node 22（CI 同版本）与 npm；插件运行在 DSH 宿主里，运行时 Node 由宿主提供。`cheerio@1.2.0` 承担导入解析；`playwright-core` 用于维护者构建正式 README 预览；`@deepseek-ai/dsh-storage-domain` 是宿主可选提供的 peer。
 
 ```powershell
 npm install
