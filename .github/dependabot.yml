@@ -10,12 +10,25 @@ updates:
     groups:
       dev-tooling:
         patterns: ['*']
+        # React 家族移出分组：分组按 patterns 命中即整组标记 handled、不看 update-types，
+        # 留在组里会让下面的 semver-major ignore 失效（react/react-dom 被一起顶到 19）。
+        # 踢出组后它们走单独更新路径，由 ignore 精确拦截 major。
+        exclude-patterns:
+          - 'react'
+          - 'react-dom'
+          - '@types/react'
+          - '@types/react-dom'
     ignore:
       # 类型与编译器的 major 必须人工评估，机器人不自动开 PR：
-      # 客户端 bundle 运行时 require 的是宿主 React 18 种子模块，而 @types/react 19
-      # 的类型假定 React 19 运行时——tsc 全绿也拦不住这层口径漂移（esbuild 不做类型
-      # 检查，测试只覆盖字符串级断言）。typescript 7.x 同理（原生预览，非稳定线）。
+      # 客户端 bundle 运行时 require 的是宿主 React 18 种子模块（宿主 peer 锁 ^18.2.0），
+      # 上 19 属破坏性变更；@types/react 19 的类型假定 React 19 运行时——tsc 全绿也拦
+      # 不住这层口径漂移（esbuild 不做类型检查，测试只覆盖字符串级断言）。typescript
+      # 7.x 同理（原生预览，非稳定线）。react/react-dom 与 @types/* 同进同退。
       - dependency-name: 'typescript'
+        update-types: ['version-update:semver-major']
+      - dependency-name: 'react'
+        update-types: ['version-update:semver-major']
+      - dependency-name: 'react-dom'
         update-types: ['version-update:semver-major']
       - dependency-name: '@types/react'
         update-types: ['version-update:semver-major']

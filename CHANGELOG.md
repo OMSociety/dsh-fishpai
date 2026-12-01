@@ -17,12 +17,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - 开发依赖 `@deepseek-ai/cordis` 升至 4.1.0，与 DSH 宿主内置版本一致。
 - 文章导入的 HTML 解析依赖 `cheerio` 升至 1.2.0。
 - 包的 `engines` 只声明 DSH 宿主版本，运行时 Node 由宿主提供。
+- dependabot 月度巡检不再自动升级 React 家族（`react`、`react-dom`、`@types/react`、`@types/react-dom`）的 major：运行时来自宿主 React 18 种子模块，跟宿主一起人工升级。
 
 ### Changed
 
 - The `@deepseek-ai/cordis` development dependency moves to 4.1.0, matching the version bundled with the DSH host.
 - `cheerio`, the HTML parser behind article import, moves to 1.2.0.
 - The package's `engines` declares only the DSH host version; the host supplies the Node runtime.
+- Dependabot no longer proposes major bumps of the React family (`react`, `react-dom`, `@types/react`, `@types/react-dom`); at runtime they come from the host's React 18 seed modules and are upgraded by hand together with the host.
 
 ## [2.2.1] - 2026-11-27
 
