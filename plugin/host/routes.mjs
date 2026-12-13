@@ -212,10 +212,10 @@ function docPayload({ cwd, key, domain }) {
 /**
  * 建一个 `/fishpai/api` 前缀处理器。
  *
- * @param {{resolveCwd: (sessionId: string) => string, admit?: (req: object) => object, log?: (msg: string) => void, getStores?: () => Promise<object|null>}} deps
+ * @param {{resolveCwd: (sessionId: string) => string|null, log?: (msg: string) => void, getStores?: () => Promise<object|null>, snippets?: object}} deps
  * @returns {(req: object, res: object, peer?: object) => Promise<void>}
  */
-export function createApiHandler({ resolveCwd, admit, log = () => {}, getStores = async () => null, snippets }) {
+export function createApiHandler({ resolveCwd, log = () => {}, getStores = async () => null, snippets }) {
   async function readableStores() {
     try {
       const stores = await getStores()
@@ -243,13 +243,6 @@ export function createApiHandler({ resolveCwd, admit, log = () => {}, getStores 
   }
 
   return async function handle(req, res, peer) {
-    // rc.5 分派两个参数；alpha.2 把已认证的 Peer 放在第三参。
-    if (arguments.length === 2) {
-      let admission
-      try { admission = admit?.(req) } catch { return fail(res, 403, '宿主身份校验不可用；请检查连接服务') }
-      if (admission?.rejection === 401 || admission?.rejection === 403) return fail(res, admission.rejection, '请以宿主所有者身份连接')
-      peer = admission?.peer
-    }
     if (peer?.principal?.kind !== 'owner') return fail(res, 403, '请以宿主所有者身份连接')
     if (!sameOrigin(req)) return fail(res, 403, '拒绝跨站请求')
     const url = new URL(req.url || '/', 'http://localhost')

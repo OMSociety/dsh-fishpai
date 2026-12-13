@@ -15,7 +15,7 @@ import { themeCatalog } from '../plugin/core/render.mjs'
 import { applyPatches } from '../plugin/core/patch.mjs'
 import { splitBlocks } from '../plugin/core/markdown.mjs'
 import { createApiHandler, sameOrigin } from '../plugin/host/routes.mjs'
-import { registerTools } from '../plugin/host/tools.mjs'
+import { createTools } from '../plugin/host/tools.mjs'
 import { memoryStores } from './memory-stores.mjs'
 
 function tmpWorkspace() {
@@ -597,7 +597,7 @@ test('同源守卫：跨站与伪造 Origin 一律拒绝', () => {
 })
 
 test('同源守卫：Host 与 Origin 归一后一致才放行，远程、局域网与反向代理同样可用', () => {
-  // 访问白名单与登录态由宿主 requestRejection 负责；这里只比 Host 与 Origin 是否同源。
+  // 访问白名单与登录态由宿主 webServer 负责；这里只比 Host 与 Origin 是否同源。
   assert.equal(sameOrigin({ headers: { host: 'docs.example.com', origin: 'https://docs.example.com' } }), true)
   assert.equal(sameOrigin({ headers: { host: '192.168.1.20:3080', origin: 'http://192.168.1.20:3080' } }), true)
   assert.equal(sameOrigin({ headers: { host: 'proxy.example:8443' } }), true)
@@ -1030,19 +1030,13 @@ test('路由：history 的 stash 把草稿存成历史，且可按 id 回滚', a
 // ── 工具契约 + 端到端 ──────────────────────────────────────────
 
 function fakeHost(cwd, stores = memoryStores()) {
-  const tools = []
-  const ctx = {
-    tools: { register: (t) => (tools.push(t), () => {}) },
-    sessions: { get: (id) => (id === 's1' ? { header: { cwd } } : null) },
-    logger: { info: () => {} },
-  }
-  const dispose = registerTools(ctx, {
+  const tools = createTools({
     resolveCwd: (id) => (id === 's1' ? cwd : null),
     log: () => {},
     getStores: async () => stores,
   })
   const exec = { agent: { session: { id: 's1' } } }
-  return { ctx, tools, dispose, exec, stores }
+  return { tools, exec, stores }
 }
 
 test('工具契约：八个工具都是合法的 raw JSON-Schema 形态', () => {
@@ -1144,11 +1138,10 @@ test('端到端：write 用过期 revision 会被拒绝，并回带最新差异'
   const read = await byName('fishpai_read').execute({}, exec)
   store.saveDoc({ cwd, docPath, markdown: `${ARTICLE}\n人又加了一段。\n`, baseRevision: 1, by: 'human' })
 
-  const stale = await byName('fishpai_write').execute({ read_token: read.read_token, base_revision: 1, mode: 'replace', markdown: 'AI 的整篇新稿' }, exec)
-  assert.equal(stale.isError, true)
-  assert.match(stale.text, /写入被拒绝/)
-  assert.match(stale.text, /自你上次写入以来/, '被拒时应当回带"人改了什么"，而不是只说版本不对')
-  assert.match(stale.text, /人又加了一段/)
+  await assert.rejects(
+    byName('fishpai_write').execute({ read_token: read.read_token, base_revision: 1, mode: 'replace', markdown: 'AI 的整篇新稿' }, exec),
+    /写入被拒绝.*自你上次写入以来.*人又加了一段/s,
+  )
   assert.match(fs.readFileSync(docPath, 'utf8'), /人又加了一段/)
 })
 
@@ -1165,45 +1158,14 @@ test('工具：没写扩展名时自动补（.md / .html），写了别的扩展
   assert.equal(rendered.isError, false, rendered.text)
   assert.ok(fs.existsSync(path.join(cwd, '导出.html')), 'out_path 少写扩展名应当补成 .html')
 
-  const bad = await byName('fishpai_open').execute({ path: '草稿.bak', markdown: 'x' }, exec)
-  assert.equal(bad.isError, true)
-  assert.match(bad.text, /扩展名/)
+  await assert.rejects(byName('fishpai_open').execute({ path: '草稿.bak', markdown: 'x' }, exec), /扩展名/)
 })
 
-test('工具在没有会话工作目录时给出可读错误而不是抛异常', async () => {
-  const tools = []
-  const ctx = { tools: { register: (t) => (tools.push(t), () => {}) }, sessions: { get: () => null } }
-  registerTools(ctx, { resolveCwd: () => null, log: () => {} })
-  const result = await tools[0].execute({ markdown: 'x' }, { agent: { session: { id: 'nope' } } })
-  assert.equal(result.isError, true)
-  assert.match(result.text, /没有工作目录/)
-})
-
-test('工具注册失败要整体回滚并抛错，不能留一半工具还装作挂载成功', () => {
-  // 假绿是最难查的一类：少一个工具在界面上看不出来，模型只会一直找不到 fishpai_write，
-  // 用户只觉得"插件怪怪的"。所以这里钉死两条：
-  //   1) 有任何一条注册失败，已注册成功的必须全部 dispose 掉（不留半个状态）；
-  //   2) 必须抛错，让 cordis 把插件挂载标成失败（界面与日志都看得见）。
-  const registered = []
-  const disposed = []
-  const ctx = {
-    tools: {
-      register: (t) => {
-        // 第 3 个工具开始拒绝注册，模拟宿主拒绝（保留名冲突 / schema 不受支持等）
-        if (registered.length >= 2) throw new Error(`tool "${t.name}" 被宿主拒绝`)
-        registered.push(t.name)
-        return () => disposed.push(t.name)
-      },
-    },
-    sessions: { get: () => null },
+test('会话身份或工作目录缺失时拒绝操作', async () => {
+  const open = createTools({ resolveCwd: () => null }).find(t => t.name === 'fishpai_open')
+  for (const [exec, reason] of [[{}, /会话身份/], [{ agent: { session: { id: 'nope' } } }, /没有工作目录/]]) {
+    await assert.rejects(open.execute({ markdown: 'x' }, exec), reason)
   }
-  assert.throws(
-    () => registerTools(ctx, { resolveCwd: () => null, log: () => {} }),
-    /\[fishpai\].*注册失败/,
-    '注册失败必须抛错，否则插件会以"少工具"的样子静默挂上',
-  )
-  assert.deepEqual(disposed.sort(), registered.slice().sort(), '抛错前必须把已注册的工具全部回滚')
-  assert.equal(registered.length, 2, '只应有前两条注册成功')
 })
 
 test('客户端契约：api.ts 用到的路由与字段在宿主侧全都存在（跨边界对账）', async () => {
@@ -1603,12 +1565,8 @@ test('fishpai_render 的自定义主题：theme_spec 校验后生效，越权规
   assert.match(html, /line-height: 2\.2/)
 
   // 越权规格与写错的 base：拒绝 + 说清哪里不对（模型据此自己改对再来）
-  const bad = await renderTool.execute({ target: 'quick', theme_spec: { base: 'default', styles: { p: 'position: fixed;' } } }, exec)
-  assert.equal(bad.isError, true)
-  assert.match(bad.text, /不支持的属性/)
-  const badBase = await renderTool.execute({ target: 'quick', theme_spec: { base: '火星主题', styles: { p: 'color: #000;' } } }, exec)
-  assert.equal(badBase.isError, true)
-  assert.match(badBase.text, /base 必须是已有的主题 key/)
+  await assert.rejects(renderTool.execute({ target: 'quick', theme_spec: { base: 'default', styles: { p: 'position: fixed;' } } }, exec), /不支持的属性/)
+  await assert.rejects(renderTool.execute({ target: 'quick', theme_spec: { base: '火星主题', styles: { p: 'color: #000;' } } }, exec), /base 必须是已有的主题 key/)
   // 未传 theme_spec 时使用 theme 参数
   const plain = await renderTool.execute({ target: 'quick', theme: 'bamboo' }, exec)
   assert.equal(plain.isError, false, plain.text)
@@ -1760,16 +1718,12 @@ test('fishpai_theme：set/list/show/clear 管理多套命名主题', async () =>
   const list = await themeTool.execute({ action: 'list' }, exec)
   assert.match(list.text, /custom:gray/)
   assert.match(list.text, /custom:second/)
-  const ambiguous = await themeTool.execute({ action: 'show' }, exec)
-  assert.equal(ambiguous.isError, true)
-  assert.match(ambiguous.text, /多套命名主题/)
+  await assert.rejects(themeTool.execute({ action: 'show' }, exec), /多套命名主题/)
   const show = await themeTool.execute({ action: 'show', theme_id: 'gray' }, exec)
   assert.match(show.text, /灰底/)
   assert.match(show.text, /line-height: 2/)
 
-  const bad = await themeTool.execute({ action: 'set', theme_spec: { base: 'default', styles: { p: 'position: fixed;' } } }, exec)
-  assert.equal(bad.isError, true)
-  assert.match(bad.text, /不支持的属性/)
+  await assert.rejects(themeTool.execute({ action: 'set', theme_spec: { base: 'default', styles: { p: 'position: fixed;' } } }, exec), /不支持的属性/)
 
   await themeTool.execute({ action: 'clear', theme_id: 'gray' }, exec)
   assert.equal(store.readState(cwd, key).theme, 'custom:second', '删除未使用的主题不能改当前文档')
@@ -1788,12 +1742,12 @@ test('协同样稿：两篇文档分别按读取绑定改稿，磁盘手改保�
   const read = await call('read', { doc_key: a.doc_key })
   const b = await call('open', { path: '秋.md', markdown: '秋天' })
   const change = { read_token: read.read_token, base_revision: read.base_revision, mode: 'replace', markdown: '春雨' }
-  assert.equal((await call('write', { ...change, doc_key: b.doc_key })).isError, true)
+  await assert.rejects(call('write', { ...change, doc_key: b.doc_key }), /写入被拒绝/)
   assert.equal((await call('write', change)).isError, false)
   const refreshed = await call('read', { doc_key: a.doc_key })
   const abs = store.readState(cwd, a.doc_key).docPath
   fs.writeFileSync(abs, '春分')
-  assert.equal((await call('write', { ...change, read_token: refreshed.read_token, base_revision: refreshed.base_revision })).isError, true)
+  await assert.rejects(call('write', { ...change, read_token: refreshed.read_token, base_revision: refreshed.base_revision }), /写入被拒绝/)
   assert.equal(fs.readFileSync(abs, 'utf8'), '春分')
   assert.equal(fs.readFileSync(store.readState(cwd, b.doc_key).docPath, 'utf8'), '秋天')
 })

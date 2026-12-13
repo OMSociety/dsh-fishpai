@@ -275,27 +275,21 @@ test('updateMeta / saveDoc：非十六进制形态的 color 一律不写进状�
 })
 
 test('DSH 访问检查先于鱼排路由的任何读写', async () => {
-  const seen = []
   const handler = createApiHandler({
-    admit: (req) => {
-      seen.push(req.url)
-      return { rejection: req.headers['x-test-rejection'] }
-    },
     resolveCwd: () => { throw new Error('被拒绝的请求不得解析工作目录') },
   })
-  for (const rejection of [401, 403]) {
+  for (const peer of [undefined, {}, { principal: { kind: 'guest' } }]) {
     let ended = false
     const res = { statusCode: 200, writeHead(code) { this.statusCode = code }, end: () => { ended = true } }
     await handler({
       method: 'POST',
       url: '/fishpai/api/doc',
-      headers: { host: '127.0.0.1:3080', origin: 'http://127.0.0.1:3080', 'x-test-rejection': rejection },
+      headers: { host: '127.0.0.1:3080', origin: 'http://127.0.0.1:3080' },
       on: () => { throw new Error('被拒绝的请求不得读取正文') },
-    }, res)
-    assert.equal(res.statusCode, rejection)
+    }, res, peer)
+    assert.equal(res.statusCode, 403)
     assert.equal(ended, true)
   }
-  assert.deepEqual(seen, ['/fishpai/api/doc', '/fishpai/api/doc'])
 })
 
 test('三参分派按宿主认证的 owner 身份准入', async () => {

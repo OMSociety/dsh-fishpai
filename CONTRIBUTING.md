@@ -6,7 +6,9 @@ Markdown 管线的 8 个兼容性约束不许"修好"、以及"绝不静默覆�
 
 ## 本地跑起来
 
-开发用 Node 22（CI 同版本）与 npm；插件运行在 DSH 宿主里，运行时 Node 由宿主提供。`cheerio@1.2.0` 承担导入解析；`playwright-core` 用于维护者构建正式 README 预览；`@deepseek-ai/dsh-storage-domain` 是宿主可选提供的 peer。
+开发用 Node 22（与 CI 一致）和 npm。运行时由 DSH 宿主提供 Node 和必需的 peer 依赖 `@deepseek-ai/dsh-tools`，`@deepseek-ai/dsh-storage-domain` 为可选 peer 依赖。
+
+插件有两个运行时依赖：`cheerio@1.2.0` 负责解析导入的文章；`playwright-core` 调用本机浏览器，为 `fishpai_render` 生成审稿截图，也用于构建 README 预览。安装插件不会下载浏览器。
 
 ```powershell
 npm install

@@ -1,8 +1,8 @@
 /**
  * 鱼排 FishPai —— 宿主入口。
  *
- * 三件事，都挂在 ctx.effect 上（HMR / 卸载时逐条收回）：
- *   1. 模型工具（文档协作、渲染、用户资产与 lint）：模型 invoke `fishpai` 技能后懒展开
+ * 三项贡献均随插件作用域释放：
+ *   1. 模型工具（文档协作、渲染、用户资产与 lint）：按 Agent 展开
  *   2. 注册 `/fishpai/api/*` 路由：右侧栏面板读写文档的唯一通道
  *   3. 注册 `fishpai` 技能：告诉模型什么时候用、按什么纪律改稿
  *
@@ -12,17 +12,16 @@
 import { existsSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { registerTools } from './host/tools.mjs'
+import { createTools } from './host/tools.mjs'
 import { armLazyTools } from './host/lazy-tools.mjs'
 import { createApiHandler, API_PREFIX } from './host/routes.mjs'
-import { canonicalCwd, ensureFishpaiLayout } from './host/store.mjs'
+import { canonicalCwd } from './host/store.mjs'
 import { openUserStores } from './host/store-domain.mjs'
 import { SnippetService } from './host/snippets.mjs'
 
 export const name = 'dsh-fishpai'
 
-/** 少一个都会被 Cordis 拒绝访问：工具、路由、浏览器认证、会话目录、技能。 */
-export const inject = ['webServer', 'connection', 'sessions', 'tools', 'skills']
+export const inject = ['webServer', 'sessions', 'agents', 'tools', 'skills']
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const SKILL_DIR = path.join(ROOT, 'skills', 'fishpai')
@@ -32,8 +31,7 @@ const SKILL_FILE = path.join(SKILL_DIR, 'SKILL.md')
 function makeResolveCwd(ctx) {
   return (sessionId) => {
     try {
-      const session = ctx.sessions && ctx.sessions.get ? ctx.sessions.get(sessionId) : null
-      const cwd = session && session.header ? session.header.cwd : null
+      const cwd = ctx.sessions.get(sessionId)?.header?.cwd
       if (cwd) return canonicalCwd(cwd)
     } catch {
       /* 会话已消失就往下走 */
@@ -98,27 +96,9 @@ export function apply(ctx) {
     'fishpai: 用户级资产库',
   )
 
-  // 工作目录里的 .fishpai 布局在第一次真正用到时创建；这里只做一次尽力而为的预处理
-  ctx.effect(() => {
-    try {
-      const sessionList = ctx.sessions && typeof ctx.sessions.list === 'function' ? ctx.sessions.list() : []
-      for (const session of sessionList) {
-        const cwd = session && session.header ? session.header.cwd : null
-        if (cwd) ensureFishpaiLayout(cwd)
-      }
-    } catch {
-      /* 拿不到会话列表就等第一次工具调用时再建 */
-    }
-    return () => {}
-  }, 'fishpai: 初始化 .fishpai 布局')
-
   const snippets = new SnippetService(getStores)
 
-  // ── 1. 模型工具：invoke fishpai 技能后懒展开 ────────────────
-  ctx.effect(
-    () => armLazyTools(ctx, () => registerTools(ctx, { resolveCwd, log, getStores, snippets })),
-    'fishpai: 模型工具懒展开',
-  )
+  armLazyTools(ctx, createTools({ resolveCwd, getLlm: () => ctx.get('llm'), getStores, snippets }))
 
   // ── 2. HTTP 路由 ───────────────────────────────────────────
   ctx.effect(() => {
@@ -129,14 +109,8 @@ export function apply(ctx) {
       return () => {}
     }
     // 路由注册失败向上抛到 cordis effect，插件挂载失败并在界面与日志中呈现。
-    const handler = createApiHandler({
-      resolveCwd,
-      log,
-      getStores,
-      snippets,
-      admit: (req) => ctx.connection.admit?.(req),
-    })
-    return webServer.register({ kind: 'prefix', path: API_PREFIX, handler })
+    const handler = createApiHandler({ resolveCwd, log, getStores, snippets })
+    return webServer.register({ kind: 'prefix', path: API_PREFIX, auth: 'required', handler })
   }, 'fishpai: /fishpai/api 路由')
 
   // ── 3. 技能 ────────────────────────────────────────────────

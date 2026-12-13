@@ -318,6 +318,31 @@ test('载入成功会把上一次的载入错误清掉（不然横幅永远挂�
   store.dispose()
 })
 
+test('轮询已载入文档时，迟到的初始化响应不能切回空态', async t => {
+  const store = createFishpaiStore('s1')
+  t.after(() => store.dispose())
+  let release
+  const pending = new Promise(resolve => { release = resolve })
+  let finishDoc
+  let reads = 0
+  const slowDoc = new Promise(resolve => { finishDoc = resolve })
+  stub({
+    themes: async () => ({ themes: [], presets: [], sizes: [], fonts: [] }),
+    state: () => pending,
+    doc: () => { reads++; return slowDoc },
+    renderPreview: async () => emptyPreview(),
+  })
+  const init = store.actions.init({ startup: true })
+  const polls = [store.actions.onActiveDoc('k1', 1), store.actions.onActiveDoc('k1', 1)]
+  finishDoc(docPayload('k1', '新正文', 1))
+  await Promise.all(polls)
+  assert.equal(reads, 1, '相同轮询不能让超过轮询间隔的载入一直失效')
+  release({ docs: [], active: null })
+  await init
+  assert.equal(store.getSnapshot().status, 'ready')
+  assert.equal(store.getSnapshot().markdown, '新正文')
+})
+
 test('重开面板时当前文档读不出来：状态要落到 error，不能停在 loading 转圈', async () => {
   // 面板每次挂载都调 init()，而 init 先 patch({status:'loading'})。
   // 载入失败时 loadDoc **不抛**（当前这篇读不出来只挂错误并返回 false），

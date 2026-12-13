@@ -24,6 +24,8 @@ Professional mode combines document-level canvas settings, semantic components, 
 
 ## Installation
 
+The current source supports only DSH `0.3.0-rc.1`. Open the FishPai editor in the right sidebar as the host owner.
+
 **Install from npm**
 
 ```powershell
@@ -47,6 +49,10 @@ Use `desktop` for the desktop edition, or supply the profile you run. Refresh th
 > **Tip**: WeChat processes HTML differently from a browser. In paste tests it converted raw `<div>` elements to unstyled `<p>` elements and stripped `href` from SVG `<image>`. Use inline styles on `<section>`, `<p>`, `<span>`, `<table>`, or `<svg>`; draw SVG shapes with `path` and `rect`. Use `:::full_bleed` for edge-to-edge content: its `max-width:none !important` offsets the width limit in WeChat's temporary preview. Start table cells with `border:0` before specifying individual borders. For lettering that needs an exact shape, use vector paths with `aria-label`. Check handwritten raw output with `fishpai_lint`. The collapsed state of `expand` and `swap` is visible; opening them depends on SMIL, so test interaction on the target account. Use paragraphs or static `:::raw` content when consistency is essential.
 
 ## Model tools
+
+Invoking the `fishpai` skill makes the tools below available only to the current Agent. When a session resumes, the full set is restored if the last model request listed a FishPai tool. Otherwise, invoke the skill again. The sidebar works independently.
+
+Neither mounting the plugin nor revealing its tools creates `.fishpai/`. DSH marks execution errors as failures. Direct callers of `execute()` must catch exceptions. Layout issues found by `fishpai_lint` are reported in a successful result.
 
 | Tool | Purpose | Main parameters |
 |---|---|---|

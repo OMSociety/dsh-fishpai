@@ -1,10 +1,6 @@
 /**
  * 模型侧工具：文档协作、渲染、用户资产与微信 lint。
  *
- * 用 **raw JSON-Schema 注册**（`ctx.tools.register({name, description, parameters, output, execute})`），
- * 不要 import `defineTool`——树外插件解析 `@deepseek-ai/dsh-tools` 不可靠（本机 dsh-ssh-tunnel /
- * dsh-git-forge 都因此改用 raw 形态）。
- *
  * 工具文案本身就是给模型的纪律：写之前先读、写要带 base_revision、人改优先。
  */
 import fs from 'node:fs'
@@ -47,10 +43,10 @@ const OUT_SCHEMA = {
 const renderText = (_args, value) => [{ type: 'text', text: value.text }]
 
 /** 调用方会话当前路由的模型是否声明了图像输入；无法判定时按不支持处理。 */
-async function modelSeesImages(ctx, exec) {
+async function modelSeesImages(deps, exec) {
   try {
     const route = exec?.agent?.session?.requestHeader?.()?.config
-    const llm = ctx.get?.('llm')
+    const llm = deps.getLlm?.()
     if (!route?.provider || !route?.model || typeof llm?.resolveModelInfo !== 'function') return false
     const info = await llm.resolveModelInfo(route.provider, route.model)
     return info?.inputModalities?.includes('image') === true
@@ -61,10 +57,6 @@ async function modelSeesImages(ctx, exec) {
 
 function ok(text, docKey) {
   return { text, ...(docKey ? { doc_key: docKey } : {}), isError: false }
-}
-
-function err(text) {
-  return { text, isError: true }
 }
 
 function fmtTime(at) {
@@ -162,31 +154,14 @@ function readBaseline(cwd, state) {
   }
 }
 
-/**
- * 注册鱼排模型工具。
- * @param {object} ctx 宿主 cordis 上下文（需要 ctx.tools）
- * @param {{resolveCwd: (sessionId: string) => string|null, log?: Function}} deps
- * @returns {() => void} 全部工具的卸载函数
- */
-export function registerTools(ctx, deps) {
+/** 同一次挂载的读写工具共享令牌密钥，令牌仍绑定会话、文档与内容版本。 */
+export function createTools(deps) {
   const bindingKey = randomBytes(32)
   const readToken = (sessionId, key, revision, contentDigest) => `${key}.${createHmac('sha256', bindingKey).update(JSON.stringify([sessionId, key, revision, contentDigest])).digest('hex')}`
-  const disposers = []
-  const failures = []
-  const register = (tool) => {
-    try {
-      const dispose = ctx.tools.register(tool)
-      disposers.push(typeof dispose === 'function' ? dispose : () => {})
-    } catch (error) {
-      // 不吞：注册失败意味着模型侧少一个工具，而"少了工具"在界面上看不出来——
-      // 模型只会一直找不到 fishpai_write，用户也只会觉得"插件怪怪的"。
-      // 记下来，注册完后连同已注册的一起回滚再抛，让挂载当场失败（假绿比报错难查得多）。
-      failures.push(`工具 ${tool.name} 注册失败：${error && error.message ? error.message : error}`)
-    }
-  }
+  const tools = []
 
   // ── fishpai_open ─────────────────────────────────────────────
-  register({
+  tools.push({
     name: 'fishpai_open',
     description:
       '在 DSH 右侧栏打开「鱼排编辑器」并指向一篇文档：传 markdown 新建并写入，传 path 打开工作区已有的 .md（已存在的文件不被覆盖）。' +
@@ -234,13 +209,13 @@ export function registerTools(ctx, deps) {
         lines.push('接下来等用户在面板里改动/加批注，然后调用 fishpai_read 看 diff。')
         return ok(lines.join('\n'), opened.key)
       } catch (error) {
-        return err(`fishpai_open 失败：${error.message}`)
+        throw new Error(`fishpai_open 失败：${error.message ?? error}`, { cause: error })
       }
     },
   })
 
   // ── fishpai_read ─────────────────────────────────────────────
-  register({
+  tools.push({
     name: 'fishpai_read',
     description:
       '读取鱼排文档的当前状态：与「你上次写入的版本」之间的块级 diff、用户留下的批注与行内占位、以及全文。改稿之前必须先调用它——diff 告诉你用户到底改了什么、想要什么。',
@@ -356,13 +331,13 @@ export function registerTools(ctx, deps) {
         out.push('—— 改稿提示：用 fishpai_write 的 mode:"patch" 只改你需要的块（block_id 见上），不要整篇重写，以免覆盖用户其余的手改。')
         return { ...ok(out.join('\n'), key), base_revision: state.revision, read_token: token }
       } catch (error) {
-        return err(`fishpai_read 失败：${error.message}`)
+        throw new Error(`fishpai_read 失败：${error.message ?? error}`, { cause: error })
       }
     },
   })
 
   // ── fishpai_write ────────────────────────────────────────────
-  register({
+  tools.push({
     name: 'fishpai_write',
     description:
       '按用户的最新改动改稿。必须带上同一次 fishpai_read 的 read_token 和 base_revision：如果用户在 read 之后又改过，写入会被拒绝并回带最新 diff（这是为了不覆盖人的手改）。优先用 mode:"patch" 只替换/插入/删除指定块，整篇重写只在确实需要时用 mode:"replace"。',
@@ -397,7 +372,7 @@ export function registerTools(ctx, deps) {
     async execute(args, exec) {
       try {
         const boundKey = /^([0-9a-f]{12})\.[0-9a-f]{64}$/.exec(String(args.read_token || ''))?.[1]
-        if (!boundKey || (args.doc_key !== undefined && args.doc_key !== boundKey)) return err('写入被拒绝：请使用同一次 fishpai_read 返回的文档绑定值与版本。')
+        if (!boundKey || (args.doc_key !== undefined && args.doc_key !== boundKey)) throw new Error('写入被拒绝：请使用同一次 fishpai_read 返回的文档绑定值与版本。')
         const { cwd, key, abs, sessionId } = locate(deps, exec, { doc_key: boundKey })
         const current = readText(abs)
         const state = store.observeDoc(cwd, key, current)
@@ -424,25 +399,24 @@ export function registerTools(ctx, deps) {
               lines.push(`[${e.status}] ${where}${e.after !== undefined ? `：${clip(e.after, 200)}` : ''}`)
             }
           }
-          return err(lines.join('\n'))
+          throw new Error(lines.join('\n'))
         }
 
         let next = current
         let applied = []
-        let patchErrors = []
         if (mode === 'patch') {
           const patches = Array.isArray(args.patches) ? args.patches : []
-          if (!patches.length) return err('mode=patch 需要 patches 数组；要么改用 mode=replace 并给 markdown')
+          if (!patches.length) throw new Error('mode=patch 需要 patches 数组；要么改用 mode=replace 并给 markdown')
           const result = applyPatches(current, splitBlocks(current), patches)
           next = result.markdown
           applied = result.applied
-          patchErrors = result.errors
-          if (patchErrors.length || !applied.length) return err(`补丁未写入：\n${patchErrors.join('\n')}`)
+          const patchErrors = result.errors
+          if (patchErrors.length || !applied.length) throw new Error(`补丁未写入：\n${patchErrors.join('\n')}`)
         } else if (mode === 'replace') {
-          if (typeof args.markdown !== 'string' || !args.markdown.trim()) return err('mode=replace 需要 markdown 全文')
+          if (typeof args.markdown !== 'string' || !args.markdown.trim()) throw new Error('mode=replace 需要 markdown 全文')
           next = args.markdown
         } else {
-          return err(`未知 mode：${mode}`)
+          throw new Error(`未知 mode：${mode}`)
         }
 
         const saved = store.saveDoc({ cwd, docPath: abs, markdown: next, baseRevision: Number(args.base_revision), by: 'ai' })
@@ -458,27 +432,26 @@ export function registerTools(ctx, deps) {
               lines.push(`[${e.status}] ${e.blockId ? `块 ${e.blockId}` : '文档'}${e.after !== undefined ? `：${clip(e.after, 200)}` : ''}`)
             }
           }
-          return err(lines.join('\n'))
+          throw new Error(lines.join('\n'))
         }
 
         const afterBlocks = splitBlocks(next)
         const lines = [`已写入，revision ${state.revision} → ${saved.state.revision}`]
         if (mode === 'patch') {
           lines.push(`应用了 ${applied.length} 个补丁：${applied.map((a) => `${a.op}(${a.blockId})`).join('、')}`)
-          if (patchErrors.length) lines.push(`跳过的补丁：${patchErrors.join('；')}`)
         } else {
           lines.push(`整篇替换：${current.length} 字符 → ${next.length} 字符，共 ${afterBlocks.length} 块`)
         }
         lines.push('用户可在侧栏直接看到新版本；他们的下一次改动会出现在你的下一次 fishpai_read 里。')
         return ok(lines.join('\n'), key)
       } catch (error) {
-        return err(`fishpai_write 失败：${error.message}`)
+        throw new Error(`fishpai_write 失败：${error.message ?? error}`, { cause: error })
       }
     },
   })
 
   // ── fishpai_render ───────────────────────────────────────────
-  register({
+  tools.push({
     name: 'fishpai_render',
     description:
       '把文档渲染成可粘进微信公众号编辑器的自包含 HTML 文件（内联样式、本地图片内嵌 base64），写入工作目录。' +
@@ -582,7 +555,7 @@ export function registerTools(ctx, deps) {
             lines.push(`审稿截图（375px）：${shot.shots.map((item) => `${item.mode === 'dark' ? '深色' : '普通'} ${rel(item.path)}`).join('；')}`)
             lines.push(describeLayout(shot.layout))
             lines.push(
-              (await modelSeesImages(ctx, exec))
+              (await modelSeesImages(deps, exec))
                 ? '用 read_image 逐张查看截图，对照技能 fishpai 的「交付审稿」清单复核。'
                 : '当前模型未声明图像输入：按上面的版面摘要审稿，截图留给用户查看。',
             )
@@ -601,14 +574,12 @@ export function registerTools(ctx, deps) {
         }
         return ok(lines.join('\n'), key)
       } catch (error) {
-        return err(`fishpai_render 失败：${error.message}`)
+        throw new Error(`fishpai_render 失败：${error.message ?? error}`, { cause: error })
       }
     },
   })
 
-  // 走 `register()` 而不是直接 `ctx.tools.register()`：它把卸载函数收进 disposers，
-  // 插件卸载时才不会留下一个还挂着的工具（`plugin.mount.test.mjs` 会查这个）。
-  register({
+  tools.push({
     name: 'fishpai_theme',
     description:
       '管理用户级命名主题库。action=set 新建或用 theme_id 覆盖一套主题，并把当前文档切到 custom:<id>；' +
@@ -681,7 +652,7 @@ export function registerTools(ctx, deps) {
           )
         }
 
-        if (action !== 'set') return err(`未知 action：${action}（可用 set / show / clear / list）`)
+        if (action !== 'set') throw new Error(`未知 action：${action}（可用 set / show / clear / list）`)
 
         const built = await writeCustomTheme({ domain, spec: args.theme_spec, id: args.theme_id })
         let switched = false
@@ -698,12 +669,12 @@ export function registerTools(ctx, deps) {
         for (const note of built.spec.notes) lines.push(`提示：${note}`)
         return ok(lines.join('\n'), activeKey || undefined)
       } catch (error) {
-        return err(`fishpai_theme 失败：${error.message}`)
+        throw new Error(`fishpai_theme 失败：${error.message ?? error}`, { cause: error })
       }
     },
   })
 
-  register({
+  tools.push({
     name: 'fishpai_import',
     description: '从微信公众号 URL、粘贴 HTML 或工作区 HTML 文件导入为新鱼排文档。优先保留原始版式，仅把高置信标题、段落、列表和图片提升为原生 Markdown；图片本地化，返回结构、资源、规格与 lint 报告。url、html、path 三选一；out_path 必须是不存在的 .md，导入后在面板打开。',
     parameters: {
@@ -722,11 +693,11 @@ export function registerTools(ctx, deps) {
         const { sessionId, cwd } = sessionOf(deps, exec)
         const result = await importArticleDocument(args, { cwd, sessionId })
         return ok(JSON.stringify(result, null, 2), result.key)
-      } catch (error) { return err(`fishpai_import 失败：${error.message}`) }
+      } catch (error) { throw new Error(`fishpai_import 失败：${error.message ?? error}`, { cause: error }) }
     },
   })
 
-  register({
+  tools.push({
     name: 'fishpai_snippets',
     description: '提取并管理页头页尾片段。preview 只生成候选；用户确认后 action=commit、confirm=true 入库。渲染时用 fishpai_render 的 snippetId 装配，不改源 Markdown。',
     parameters: {
@@ -749,12 +720,12 @@ export function registerTools(ctx, deps) {
         if (action === 'commit') return ok(`已入库片段：\n${JSON.stringify(await deps.snippets.commit({ pendingId: args.pending_id, confirm: args.confirm }), null, 2)}`)
         if (action === 'list') return ok(JSON.stringify(await deps.snippets.list(), null, 2))
         if (action === 'delete') return ok((await deps.snippets.delete(args.name)) ? `已删除片段 ${args.name}` : '没有找到这个片段。')
-        return err(`未知 action：${action}`)
-      } catch (error) { return err(`fishpai_snippets 失败：${error.message}`) }
+        throw new Error(`未知 action：${action}`)
+      } catch (error) { throw new Error(`fishpai_snippets 失败：${error.message ?? error}`, { cause: error }) }
     },
   })
 
-  register({
+  tools.push({
     name: 'fishpai_lint',
     description: '检查一段 HTML 的微信粘贴约束（errors）与深色模式可读性（dark.warnings），返回逐条位置与证据边界。fishpai_render 与侧栏复制/导出会自动执行同一检查；这里用于查看明细或检查 raw 片段。',
     parameters: {
@@ -765,33 +736,11 @@ export function registerTools(ctx, deps) {
     output: { schema: OUT_SCHEMA, render: renderText },
     async execute(args) {
       try { return ok(JSON.stringify(lintWechatHtml(args.html), null, 2)) }
-      catch (error) { return err(`fishpai_lint 失败：${error.message}`) }
+      catch (error) { throw new Error(`fishpai_lint 失败：${error.message ?? error}`, { cause: error }) }
     },
   })
 
-  // 有任何一个工具没注册上，就整体回滚并抛错：留一半工具比一个都不留更难查
-  // （模型会拿到 fishpai_read 却永远找不到 fishpai_write）。抛出的错由 cordis 的
-  // effect 记录成插件挂载失败，界面与日志都能看见，不会静默少工具。
-  if (failures.length) {
-    for (const dispose of disposers.reverse()) {
-      try {
-        dispose()
-      } catch {
-        /* 回滚失败不掩盖原始错误 */
-      }
-    }
-    throw new Error(`[fishpai] ${failures.join('；')}`)
-  }
-
-  return () => {
-    for (const dispose of disposers.reverse()) {
-      try {
-        dispose()
-      } catch {
-        /* 卸载失败不影响其它工具 */
-      }
-    }
-  }
+  return tools
 }
 
 export { diffBlocks }

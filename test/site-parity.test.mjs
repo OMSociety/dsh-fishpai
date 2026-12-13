@@ -49,12 +49,13 @@ export function canon(html) {
   return h.trim()
 }
 
-test('default 主题的发布输出与站点真实剪贴板内容一致（规范化后）', {
+test('default 主题按样本配色渲染后与站点真实剪贴板内容一致（规范化后）', {
   skip: process.env.FISHPAI_SITE_PARITY === '1' ? false : '软参考；设置 FISHPAI_SITE_PARITY=1 显式运行',
 }, () => {
   const markdown = readFileSync(path.join(ROOT, 'test', 'fixtures', 'stress_real_img.md'), 'utf8').replace(/\r\n/g, '\n')
   const gold = readFileSync(path.join(ROOT, 'test', 'golden', 'site-clip.default.html'), 'utf8')
-  const { html, themeKey } = render(markdown, { theme: 'default' })
+  // 站点样本的主题色是固定输入；本地默认配色由自产 golden 核对。
+  const { html, themeKey } = render(markdown, { theme: 'default', color: '#4f6ef7' })
   assert.equal(themeKey, 'default')
 
   const a = canon(gold)

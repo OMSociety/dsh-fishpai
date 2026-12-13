@@ -135,3 +135,44 @@ test('交互组件：对比卡与时间线使用内联与 table 布局', () => {
   assert.match(out.html, /border:0;padding:/, '单元格先清除默认边框')
   assert.match(out.html, /border-right:1px solid #f5f6f8/, '对比栏采用细分隔线')
 })
+
+function expandedHeight(html, from = 56) {
+  return Number(html.match(new RegExp(`<animate attributeName="height" from="${from}" to="(\\d+)"`))?.[1])
+}
+
+test('多个短段逐块计行，展开高度容纳每一段的末行', () => {
+  const paragraphs = Array.from({ length: 8 }, (_, index) => `短${index + 1}`).join('\n\n')
+  const { html } = renderProfessional(`:::expand\n封面\n---\n${paragraphs}\n:::`)
+  const height = expandedHeight(html)
+  // 默认规格：56px 封面 + 8 行 × 16px × 1.8 + 7 个段间距 × 14px + 30px 容器留白 + 1px 取整余量。
+  assert.ok(height >= 416, `八个短段需要至少 416px，实际为 ${height}px`)
+  assert.ok(Number.isFinite(height))
+
+  const manyParagraphs = Array.from({ length: 60 }, (_, index) => `段${index + 1}`).join('\n\n')
+  const longHeight = expandedHeight(renderProfessional(`:::expand\n封面\n---\n${manyParagraphs}\n:::`).html)
+  assert.ok(longHeight >= 2641, `六十个短段需要至少 2641px，实际为 ${longHeight}px`)
+})
+
+test('需要内容的空交互指令给出具名错误', () => {
+  for (const directive of ['timeline', 'expand', 'swap', 'spotlight', 'compare']) {
+    assert.throws(
+      () => componentsFromMarkdown(`:::${directive}\n:::`),
+      new RegExp(directive),
+      directive,
+    )
+  }
+  assert.throws(() => componentsFromMarkdown(':::compare\n只有左侧\n:::'), /compare/)
+  assert.throws(() => componentsFromMarkdown(':::expand\n只有封面\n:::'), /expand/)
+})
+
+test('可空指令有明确空态，合法交互内容不受影响', () => {
+  assert.match(renderProfessional(':::swiper\n:::').html, /待补图片 1/)
+  assert.match(renderProfessional(':::danmaku\n:::').html, /弹幕一/)
+  for (const directive of ['expand', 'swap']) {
+    const { html } = renderProfessional(`:::${directive}\n---\n合法正文\n:::`)
+    assert.match(html, /合法正文/)
+  }
+  assert.match(renderProfessional(':::timeline\n2026 · 发布\n:::').html, /2026 · 发布/)
+  assert.match(renderProfessional(':::spotlight\n照亮正文\n:::').html, /照亮正文/)
+  assert.match(renderProfessional(':::compare\n左\n---\n右\n:::').html, /右/)
+})

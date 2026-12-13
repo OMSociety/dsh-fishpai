@@ -4,16 +4,15 @@ import fs from 'node:fs'
 import path from 'node:path'
 import os from 'node:os'
 import { Readable } from 'node:stream'
-import { registerTools } from '../plugin/host/tools.mjs'
+import { createTools } from '../plugin/host/tools.mjs'
 import { createApiHandler } from '../plugin/host/routes.mjs'
 import { readState } from '../plugin/host/store.mjs'
 
 async function setup(t) {
   const cwd = fs.mkdtempSync(path.join(os.tmpdir(), 'fishpai-delivery-'))
   t.after(() => fs.rmSync(cwd, { recursive: true, force: true }))
-  const tools = new Map()
-  const deps = { resolveCwd: () => cwd, log() {} }
-  registerTools({ tools: { register(tool) { tools.set(tool.name, tool); return () => {} } } }, deps)
+  const deps = { resolveCwd: () => cwd }
+  const tools = new Map(createTools(deps).map(tool => [tool.name, tool]))
   const exec = { agent: { session: { id: 'delivery' } } }
   const opened = await tools.get('fishpai_open').execute({ path: 'article.md', markdown: '样稿', professional_spec: { body_size: 19, body_color: '#123456' } }, exec)
   assert.equal(opened.isError, false, opened.text)
@@ -27,8 +26,32 @@ async function setup(t) {
     await handler(req, { writeHead() {}, end(text) { result = JSON.parse(text) } }, { principal: { kind: 'owner' } })
     return result
   }
-  return { cwd, key: opened.doc_key, route, render: (args) => tools.get('fishpai_render').execute(args, exec), read: (name) => fs.readFileSync(path.join(cwd, name), 'utf8') }
+  return {
+    cwd, key: opened.doc_key, route,
+    lint: html => tools.get('fishpai_lint').execute({ html }, exec),
+    render: args => tools.get('fishpai_render').execute(args, exec),
+    read: name => fs.readFileSync(path.join(cwd, name), 'utf8'),
+  }
 }
+
+test('专业预览：工具导出专业 HTML，面板回带文稿与占位信息', async t => {
+  const { render, route } = await setup(t)
+  const args = { target: 'professional', markdown: '# 标题\n\n正文\n\n<!-- 鱼排: 补一句 -->' }
+  const out = await render({ ...args, publish: false })
+  assert.equal(out.isError, false, out.text)
+  assert.match(out.text, /已导出专业 HTML/)
+  const body = await route({ ...args, mode: 'preview' })
+  assert.equal(body.ok, true, body.error)
+  assert.equal(body.target, 'professional')
+  assert.equal(body.themeKey, 'professional')
+  assert.match(body.html, /标题/)
+  for (const key of ['blocks', 'notes', 'placeholders', 'images']) assert.ok(Array.isArray(body[key]), key)
+  assert.equal(body.placeholders.length, 1)
+  assert.match(body.placeholders[0].text, /补一句/)
+  assert.equal(body.linkCount, 0)
+  assert.equal(body.hasCode, false)
+  assert.equal(body.hljsCss, '')
+})
 
 test('默认及显式导出分别保留同名输入、其他 HTML 和前一次导出', async (t) => {
   const { cwd, render, read } = await setup(t)
@@ -52,9 +75,7 @@ for (const target of ['professional', 'quick']) {
     fs.writeFileSync(path.join(cwd, 'pic.png'), Buffer.from(png, 'base64'))
     const base = { target, out_path: 'out.html', markdown: '![图](pic.png)\n\n`![示意](example.png)`' }
     const missing = { ...base, markdown: base.markdown + '\n\n![待补](missing.png)' }
-    const failed = await render(missing)
-    assert.equal(failed.isError, true)
-    assert.match(failed.text, /missing.png（文件不存在）/)
+    await assert.rejects(render(missing), /missing.png（文件不存在）/)
     assert.equal(fs.existsSync(path.join(cwd, 'out.html')), false)
     const blocked = await route({ ...missing, selfContained: true })
     assert.equal(blocked.ok, false)
@@ -83,4 +104,17 @@ test('单次专业规格仅覆盖指定字段，工具、面板预览、面板�
     assert.match(html, /#123456/)
   }
   assert.equal(readState(cwd, key).professionalSpec.body_size, 19)
+})
+
+test('专业目标不接受快速主题；快速导出保留可供质检定位的低对比文本', async t => {
+  const { render, read, lint } = await setup(t)
+  const theme_spec = { base: 'default', styles: { strong: 'color: #777777; font-weight: 700;' } }
+  await assert.rejects(render({ theme_spec }), /theme_spec.*quick/)
+  const exported = await render({ target: 'quick', theme_spec, markdown: '# 标题 **浅灰粗体**' })
+  assert.equal(exported.isError, false, exported.text)
+  const html = read('article.html')
+  assert.ok(html.startsWith('<div style="'))
+  const report = await lint(html)
+  assert.equal(report.isError, false, report.text)
+  assert.ok(JSON.parse(report.text).errors.some(error => error.rule === 'contrast' && error.ratio < 4.5))
 })

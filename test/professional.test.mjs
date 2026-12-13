@@ -3,15 +3,7 @@ import assert from 'node:assert/strict'
 import { DEFAULT_SPEC } from '../plugin/core/professional/spec.mjs'
 import { HTML_COMPONENTS, SVG_COMPONENTS, WECHAT_COMPONENTS } from '../plugin/core/professional/components.mjs'
 import { buildPage, componentsFromMarkdown, renderProfessional, renderProfessionalPublish } from '../plugin/core/professional/index.mjs'
-import { registerTools } from '../plugin/host/tools.mjs'
-import { createApiHandler } from '../plugin/host/routes.mjs'
-import fs from 'node:fs'
-import os from 'node:os'
-import path from 'node:path'
 import { render as renderCore } from '../plugin/core/render.mjs'
-import { createServer } from 'node:http'
-import { once } from 'node:events'
-import * as store from '../plugin/host/store.mjs'
 
 const md = '# 标题\n\n正文 **加粗**。\n\n- 甲\n- 乙'
 
@@ -93,43 +85,80 @@ test('专业：raw 保留 HTML/SVG 并拒绝主动内容', () => {
   assert.throws(() => renderProfessional(':::raw\n<section onclick="alert(1)">x</section>\n:::'), /raw 不允许/)
   assert.throws(() => renderProfessional(':::raw\n<a href="javascript:alert(1)">x</a>\n:::'), /raw 不允许/)
 })
-test('fishpai_render target=professional 走独立目标，微信默认路径不变', async (t) => {
-  const cwd = fs.mkdtempSync(path.join(os.tmpdir(), 'fishpai-professional-'))
-  t.after(() => fs.rmSync(cwd, { recursive: true, force: true }))
-  const tools = []
-  registerTools({ tools: { register: (tool) => { tools.push(tool); return () => {} } } }, { resolveCwd: () => cwd, log: () => {} })
-  const exec = { agent: { session: { id: 'x' } } }
-  const opened = await tools.find((x) => x.name === 'fishpai_open').execute({ markdown: md }, exec)
-  assert.equal(opened.isError, false, opened.text)
-  const out = await tools.find((x) => x.name === 'fishpai_render').execute({ markdown: md, target: 'professional', publish: false }, exec)
-  assert.equal(out.isError, false, out.text)
-  assert.match(out.text, /已导出专业 HTML/)
-  assert.equal(renderCore(md).themeKey, 'default')
+
+const TABLE = '| 左 | 中 | 右 |\n| :--- | :---: | ---: |\n| 甲 | 乙 | 丙 |'
+
+function openingTags(html, tag) {
+  return [...html.matchAll(new RegExp(`<${tag}\\b[^>]*>`, 'gi'))].map((match) => match[0])
+}
+
+test('专业管线把 Markdown 表格渲染成主题化语义表格', () => {
+  const components = componentsFromMarkdown(TABLE)
+  assert.deepEqual(components.map((component) => component.type), ['table'])
+
+  for (const renderTarget of [renderProfessional, renderProfessionalPublish]) {
+    const { html } = renderTarget(TABLE, { spec: { accent: '#123456', card_bg: '#f0f1f2' } })
+    assert.equal(openingTags(html, 'table').length, 1)
+    assert.equal(openingTags(html, 'thead').length, 1)
+    assert.equal(openingTags(html, 'tbody').length, 1)
+    assert.equal(openingTags(html, 'tr').length, 2)
+    assert.equal(openingTags(html, 'th').length, 3)
+    assert.equal(openingTags(html, 'td').length, 3)
+    for (const [index, align] of ['left', 'center', 'right'].entries()) {
+      for (const tag of ['th', 'td']) {
+        const cell = openingTags(html, tag)[index]
+        assert.equal((cell.match(/\sstyle=/g) || []).length, 1, cell)
+        assert.match(cell, new RegExp(`text-align:${align}(?:;|")`), cell)
+        assert.match(cell, /border:0;/, '专业表格单元格先清默认边框')
+      }
+    }
+    assert.match(html, /#123456/)
+    assert.match(html, /#f0f1f2/)
+    assert.match(html, /<th[^>]*>(?:<span>)?左/)
+    assert.match(html, /<td[^>]*>(?:<span>)?丙/)
+  }
 })
 
-test('POST /render target=professional 使用同一组件管线并回带面板状态', async (t) => {
-  const cwd = fs.mkdtempSync(path.join(os.tmpdir(), 'fishpai-professional-route-'))
-  const opened = store.createDoc({ cwd, title: '专业路由' })
-  t.after(() => fs.rmSync(cwd, { recursive: true, force: true }))
-  const handler = createApiHandler({ resolveCwd: () => cwd, log: () => {} })
-  const server = createServer((req, res) => { if (req.url.startsWith('/fishpai/api/')) return handler(req, res, { principal: { kind: 'owner' } }); res.statusCode = 404; res.end() })
-  server.listen(0, '127.0.0.1'); await once(server, 'listening')
-  t.after(() => new Promise((resolve) => server.close(resolve)))
-  const origin = `http://127.0.0.1:${server.address().port}`
-  const markdown = '# 标题\n\n正文\n\n<!-- 鱼排: 补一句 -->'
-  const response = await fetch(`${origin}/fishpai/api/render`, { method: 'POST', headers: { host: `127.0.0.1:${server.address().port}`, origin, 'content-type': 'application/json' }, body: JSON.stringify({ sessionId: 'x', docKey: opened.key, markdown, target: 'professional' }) })
-  const body = await response.json()
-  assert.equal(response.status, 200, JSON.stringify(body))
-  assert.equal(body.ok, true)
-  assert.equal(body.target, 'professional')
-  assert.equal(body.themeKey, 'professional')
-  assert.match(body.html, /标题/)
-  for (const field of ['blocks', 'notes', 'placeholders', 'images']) {
-    assert.ok(Array.isArray(body[field]), `专业预览应回带数组字段 ${field}`)
+test('引用在自己的闭合 token 结束，后文保持独立块', () => {
+  const components = componentsFromMarkdown('> 引用第一行\n>\n> 引用第二行\n\n后文 **保留**。')
+  assert.deepEqual(components.map((component) => component.type), ['quote', 'paragraph'])
+  assert.equal(components[1].html.includes('后文'), true)
+
+  const { html } = renderProfessional('> 引用\n\n后文保留')
+  const quoteEnd = html.indexOf('</section>')
+  const after = html.indexOf('<p', quoteEnd)
+  assert.ok(quoteEnd >= 0 && after > quoteEnd, html)
+  assert.match(html.slice(after), /后文保留/)
+})
+
+test('raw URL 在实体解码后校验协议并拒绝 javascript', () => {
+  for (const url of ['jav&#x61;script:alert(1)', 'jav&#97;script:alert(1)', 'jav&Tab;ascript:alert(1)']) {
+    assert.throws(
+      () => renderProfessional(`:::raw\n<a href="${url}">危险链接</a>\n:::`),
+      /raw 不允许/,
+      url,
+    )
   }
-  assert.equal(body.placeholders.length, 1)
-  assert.match(body.placeholders[0].text, /补一句/)
-  assert.equal(body.linkCount, 0)
-  assert.equal(body.hasCode, false)
-  assert.equal(body.hljsCss, '')
+  assert.throws(() => renderProfessional(':::raw\n<iframe srcdoc="x"></iframe>\n:::'), /raw 不允许/)
+})
+
+test('raw 保留安全链接、相对图片、SVG 引用与内嵌图片', () => {
+  const source = '<a href="https://example.com/a">网页</a><a href="mailto:hi@example.com">邮件</a>'
+    + '<img src="assets/pixel.png"><svg><use href="#shape"></use><image xlink:href="data:image/png;base64,AAAA"/></svg>'
+  const { html } = renderProfessional(`:::raw\n${source}\n:::`)
+  assert.ok(html.includes(source), html)
+})
+
+test('快速管线对齐单元格只有一个 style，主题样式与对齐共存', () => {
+  const { html } = renderCore(TABLE, { theme: 'default', publish: false })
+  for (const tag of [...openingTags(html, 'th'), ...openingTags(html, 'td')]) {
+    assert.equal((tag.match(/\sstyle=/g) || []).length, 1, tag)
+  }
+  const firstHeader = openingTags(html, 'th')[0]
+  const lastBodyCell = openingTags(html, 'td').at(-1)
+  assert.match(firstHeader, /background:/)
+  assert.match(firstHeader, /padding: 10px 12px/)
+  assert.match(firstHeader, /text-align:left/)
+  assert.match(lastBodyCell, /padding: 10px 12px/)
+  assert.match(lastBodyCell, /text-align:right/)
 })

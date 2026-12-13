@@ -5,7 +5,7 @@ import os from 'node:os'
 import path from 'node:path'
 import * as store from '../plugin/host/store.mjs'
 import { createApiHandler } from '../plugin/host/routes.mjs'
-import { registerTools } from '../plugin/host/tools.mjs'
+import { createTools } from '../plugin/host/tools.mjs'
 import { normalizeSpec } from '../plugin/core/professional/spec.mjs'
 import { inlineHtmlImages, listLocalImages } from '../plugin/host/assets.mjs'
 import { memoryStores } from './memory-stores.mjs'
@@ -17,13 +17,7 @@ function tmpWorkspace() {
 }
 
 function fakeHost(cwd, stores = memoryStores()) {
-  const tools = []
-  const ctx = {
-    tools: { register: (tool) => (tools.push(tool), () => {}) },
-    sessions: { get: (id) => (id === 's1' ? { header: { cwd } } : null) },
-    logger: { info: () => {} },
-  }
-  registerTools(ctx, {
+  const tools = createTools({
     resolveCwd: (id) => (id === 's1' ? cwd : null),
     log: () => {},
     getStores: async () => stores,
@@ -122,9 +116,7 @@ test('fishpai_open 声明并持久化 professional_spec，文档 meta 回带同�
   assert.equal(reopened.isError, false, reopened.text)
   assert.deepEqual(store.readState(cwd, key).professionalSpec, normalizeSpec({ body_size: 20 }))
 
-  const bad = await open.execute({ path: 'bad.md', markdown: ARTICLE, professional_spec: { unknown: true } }, exec)
-  assert.equal(bad.isError, true)
-  assert.match(bad.text, /未知专业规格键/)
+  await assert.rejects(open.execute({ path: 'bad.md', markdown: ARTICLE, professional_spec: { unknown: true } }, exec), /未知专业规格键/)
   assert.equal(fs.existsSync(path.join(cwd, 'bad.md')), false)
 })
 

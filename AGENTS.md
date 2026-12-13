@@ -7,7 +7,7 @@
 ## 项目概览
 
 - 一句话定位：DSH 插件——把 Markdown 排成可直接粘进微信公众号编辑器的内联样式 HTML；宿主侧（Node ESM）与客户端侧（浏览器 TSX）在同一个包里，面板长在 DSH 右侧栏，人与模型协同改稿。
-- 技术栈：运行时 Node 由 DSH 宿主提供（CI 与本地开发用 22）/ React 18 + TSX（esbuild 打包）/ npm；`cheerio` 是现有文章导入的运行时 HTML 解析依赖，`playwright-core` 是审稿截图与 README 预览构建共用的运行时依赖（驱动本机浏览器，不下载浏览器），`@deepseek-ai/dsh-storage-domain` 是 optional peer（宿主提供用户级存储时启用）。
+- 技术栈：运行时 Node 由 DSH 宿主提供（CI 用 22）/ React 19 + TSX（esbuild 打包）/ npm；`cheerio` 是现有文章导入的运行时 HTML 解析依赖，`playwright-core` 是审稿截图与 README 预览构建共用的运行时依赖（驱动本机浏览器，不下载浏览器），`@deepseek-ai/dsh-storage-domain` 是 optional peer（宿主提供用户级存储时启用）。
 - 许可基线：快速管线的早期设计参考 `ye4wzp/mopai-markdown`（MIT），初始对应上游 `c91487a`（2026-08-19）；`plugin/vendor/themes.js` 保留其 MIT 主题数据与版权声明。当前行为以本仓库代码、测试与自产 snapshot 为准，署名与出处见 [NOTICE.md](./NOTICE.md)。
 - 文档索引：
   - 功能与安装：[README.md](./README.md)
@@ -46,9 +46,10 @@ client/（TSX，浏览器）──fetch──▶ plugin/host/（路由+存储+�
 ```
 
 - `plugin/core/` 不碰文件系统或网络；渲染与文档处理保持纯函数。导入解析器 `plugin/core/import/` 使用 cheerio，其余 core 模块无运行时 npm 依赖；`runtime.mjs` 只用 vm 只读加载 vendor，fs / HTTP 只允许出现在 `plugin/host/`。
-- 浏览器侧读写文档的唯一通道是 `/fishpai/api/*`（`plugin/host/routes.mjs`）：同源校验（`Origin` 与 `Host` 归一后一致；Host 白名单与登录态由宿主负责，远程、局域网与反向代理均可用）。两版宿主按 owner 身份准入：0.2.2-rc.5 两参分派取 `connection.admit(req).peer`，0.2.3-alpha.2 三参分派取第三参 Peer；二者均要求 `principal.kind === "owner"`。模型写入绑定读取文档与版本，面板保存和恢复携带打开时的版本。客户端不拿绝对路径。
+- 浏览器侧读写文档的唯一通道是 `/fishpai/api/*`（`plugin/host/routes.mjs`）：同源校验（`Origin` 与 `Host` 归一后一致；Host 白名单与登录态由宿主负责，远程、局域网与反向代理均可用）。DSH 0.3.0-rc.1 的 `webServer` 负责认证，路由仅接受第三参 Peer 的 `principal.kind === "owner"`。模型写入绑定读取文档与版本，面板保存和恢复携带打开时的版本。客户端不拿绝对路径。
 - 禁止在客户端 bundle 里 `require('@deepseek-ai/*')`。原因：rc2 官方禁止客户端 bundle 加载 Harness Client 包（宿主改名会让整块界面白掉）；图标几何复制进 `client/theme-icons.tsx`（见硬约束 10）。esbuild external 列表与 `test/client.bundle.test.mjs` 是守卫。
-- 宿主工具用 raw JSON-Schema 注册（`ctx.tools.register({name, description, parameters, output, execute})`）；不要 `import { defineTool } from '@deepseek-ai/dsh-tools'`——树外解析不可靠。
+- `createTools` 返回 raw JSON-Schema 工具定义。`@deepseek-ai/dsh-tools/pipeline` 由宿主提供，开发测试使用同版包。通过 `ctx.tools.include()` 纳入 `AgentToolRegistry`，不要把鱼排工具直接注册到共享工具表。无作用域的查询能看到全部工具，依赖工作目录的工具必须核验 `exec.agent`。
+- RC.1 把 `execute()` 正常返回视为成功。执行失败须抛错，写入冲突保留差异；lint 发现问题正常返回报告。挂载和展开工具不写工作区，布局由存储层按需创建。
 
 ## 关键目录
 
@@ -147,7 +148,7 @@ client/（TSX，浏览器）──fetch──▶ plugin/host/（路由+存储+�
 
 | 路径 | 风险 | 改动前后置动作 |
 |---|---|---|
-| `plugin/host/lazy-tools.mjs` | 工具只在 `fishpai` 技能被成功 invoke 后注册，改触发条件会让工具静默不出场 | `node --test test/lazy-tools.test.mjs test/plugin.mount.test.mjs`，并在新会话验证「invoke 技能后工具进场」 |
+| `plugin/host/lazy-tools.mjs` | 模型成功调用技能或用户显式调用后，只向对应 Agent 展开工具；恢复时依据最近请求头声明的工具 | `node --test test/plugin.mount.test.mjs`，并验证新会话调用技能后工具进场，其他 Agent 不受影响 |
 | `plugin/core/render.mjs` | 47KB 主流程，默认路径与 golden 字节级绑定 | 先 `npm test`；动过就全量回归 |
 | `plugin/core/patch.mjs` | CRLF、同块多补丁与列表分隔空行会改变补丁落点 | `node --test test/core.test.mjs test/host.test.mjs` |
 | `plugin/host/routes.mjs` | 浏览器与文件系统之间唯一的门；同源守卫比对 Origin 与 Host（不限定环路，远程与反向代理可用） | `node --test test/security.test.mjs` |

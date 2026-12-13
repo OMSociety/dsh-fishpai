@@ -2,6 +2,19 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { contrastRatio, lintWechatHtml, parseColor } from '../plugin/core/wechat-lint.mjs'
 
+import { render, themeCatalog } from '../plugin/core/render.mjs'
+
+const TABLE = '| 左 | 中 | 右 |\n| :--- | :---: | ---: |\n| 甲 | 乙 | 丙 |'
+const PUBLISH_OPTIONS = {
+  publish: true,
+  footnotes: true,
+  macCodeBlock: true,
+  fontSize: '16px',
+  wrapText: true,
+  wechatBackground: true,
+  promoteFontSize: true,
+}
+
 test('微信 lint：全内联且文本包裹的片段通过', () => {
   const result = lintWechatHtml('<section style="color:#333333;background-color:#ffffff"><p><span>正文</span></p></section>')
   assert.equal(result.ok, true)
@@ -48,4 +61,32 @@ test('微信 lint：正文颜色对比度至少 4.5:1', () => {
   assert.ok(contrast)
   assert.equal(contrast.minimum, 4.5)
   assert.equal(lintWechatHtml('<p style="color:#595959"><span>合格正文</span></p>').ok, true)
+})
+
+test('所有内置主题的快速发布形态均通过微信检查', () => {
+  const markdown = '# 标题\n\n正文 **加粗** 与 [链接](https://example.com)。\n\n> 引用\n\n'
+      + `${TABLE}\n\n\`\`\`js\nconst x = 1\n\`\`\``
+  for (const { key } of themeCatalog()) {
+    const { html } = render(markdown, { theme: key, ...PUBLISH_OPTIONS })
+    assert.deepEqual(lintWechatHtml(html).errors, [], key)
+  }
+})
+
+test('lint 仍识别外部 raw 容器、未知 class、裸文本与低对比正文', () => {
+  const external = render('<div class="external"><span>外部容器</span></div>', {
+    theme: 'default', ...PUBLISH_OPTIONS,
+  }).html
+  const externalRules = lintWechatHtml(external).errors.map((error) => error.rule)
+  assert.ok(externalRules.includes('forbidden-tag'))
+  assert.ok(externalRules.includes('forbidden-attribute'))
+
+  const fragment = '<p class="external" style="color:#777777;background-color:#ffffff">直接文字</p>'
+  const rules = lintWechatHtml(fragment).errors.map((error) => error.rule)
+  for (const rule of ['forbidden-attribute', 'text-wrapping', 'contrast']) {
+    assert.ok(rules.includes(rule), `${rule}: ${JSON.stringify(rules)}`)
+  }
+
+  const externalTable = '<table><tbody><tr><td style="border-bottom:1px solid #999999"><span>外部表格</span></td></tr></tbody></table>'
+  const wrappedExternalTable = render(externalTable, { theme: 'default', ...PUBLISH_OPTIONS }).html
+  assert.ok(lintWechatHtml(wrappedExternalTable).errors.some((error) => error.rule === 'table-cell-border-reset'))
 })

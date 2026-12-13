@@ -12,19 +12,35 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### 更新说明
+
+- 本版本以 DSH `0.3.0-rc.1` 为基线，不再支持旧版 DSH。面板读写依赖宿主 WebServer 提供的所有者身份，模型工具使用宿主的 `AgentToolRegistry`。
+
 ### 变更
 
-- 开发依赖 `@deepseek-ai/cordis` 升至 4.1.0，与 DSH 宿主内置版本一致。
+- 工具执行失败时抛出异常，DSH 会标记失败。写入冲突仍提供最新差异，排版检查发现的问题仍随报告返回。
+- 挂载插件时不再向各会话工作区写入 `.fishpai/`。面板初始化与首次轮询交错时也能载入新打开的文档。
+- 编辑器只轮询右侧栏当前挂载的会话。切换会话后，迟到的响应不会打开面板或确认上一会话的打开请求。
+- 调用 `fishpai` 技能只为当前 Agent 展开工具。恢复会话时，最近一次模型请求中列过鱼排工具才会自动恢复整组工具。
+- 开发依赖 `@deepseek-ai/cordis` 升至 4.2.0，与工具注册表的版本要求一致。
 - 文章导入的 HTML 解析依赖 `cheerio` 升至 1.2.0。
 - 包的 `engines` 只声明 DSH 宿主版本，运行时 Node 由宿主提供。
-- dependabot 月度巡检不再自动升级 React 家族（`react`、`react-dom`、`@types/react`、`@types/react-dom`）的 major：运行时来自宿主 React 18 种子模块，跟宿主一起人工升级。
+- React、React DOM 和类型声明对齐宿主的 React 19，Dependabot 不再自动提出这些依赖的大版本升级。
+
+### Upgrade Notes
+
+- This release targets DSH `0.3.0-rc.1` and no longer supports earlier versions. Panel requests require the owner identity supplied by the host WebServer. Model tools use the host's `AgentToolRegistry`.
 
 ### Changed
 
-- The `@deepseek-ai/cordis` development dependency moves to 4.1.0, matching the version bundled with the DSH host.
+- Tool execution errors now throw so DSH marks the call as failed. Write conflicts still include the latest changes, and lint findings remain part of a successful report.
+- Mounting the plugin no longer creates `.fishpai/` in session workspaces. The panel loads newly opened documents even when initialization overlaps the first poll.
+- The editor polls only the session mounted in the right sidebar. After a session switch, late responses no longer open the panel or acknowledge the previous session's request.
+- Invoking `fishpai` reveals tools only to the current Agent. Resumed sessions restore the set only if the last model request listed a FishPai tool.
+- The `@deepseek-ai/cordis` development dependency moves to 4.2.0 to match the tool registry's requirements.
 - `cheerio`, the HTML parser behind article import, moves to 1.2.0.
 - The package's `engines` declares only the DSH host version; the host supplies the Node runtime.
-- Dependabot no longer proposes major bumps of the React family (`react`, `react-dom`, `@types/react`, `@types/react-dom`); at runtime they come from the host's React 18 seed modules and are upgraded by hand together with the host.
+- React, React DOM and their types match the host's React 19 runtime. Dependabot no longer proposes major upgrades to these dependencies.
 
 ## [2.2.1] - 2026-11-27
 

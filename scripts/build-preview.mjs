@@ -51,17 +51,21 @@ async function captureScreenshot() {
     await page.waitForFunction(() => document.documentElement.dataset.previewReady === 'true', null, { timeout: 15000 })
     await page.frameLocator('.fp-preview').locator('body > section').first().waitFor({ timeout: 5000 })
     const expander = page.frameLocator('.fp-preview').locator('svg[role="button"]').first()
-    await expander.evaluate((node) => node.scrollIntoView({ block: 'center' }))
-    await page.waitForTimeout(100)
-    const before = await expander.boundingBox()
-    if (!before) throw new Error('展开组件在预览中不可见')
-    await page.mouse.click(before.x + before.width / 2, before.y + before.height / 2)
-    await page.waitForTimeout(500)
-    const after = await expander.boundingBox()
-    if (!after || after.height <= before.height) {
-      throw new Error(`展开组件点击后高度未增长：${before?.height} → ${after?.height}`)
-    }
-    console.log(`[build-preview] 展开交互 ${before.height} → ${after.height}`)
+    // 点击时由 Playwright 核验命中目标，完成条件取自 SVG，不假定动画在固定时间内播完。
+    const before = await expander.evaluate(node => node.getBoundingClientRect().height)
+    await expander.click({ timeout: 5000 })
+    const after = await expander.evaluate(async node => {
+      const target = Number(node.querySelector('animate[attributeName="height"]')?.getAttribute('to'))
+      const start = performance.now()
+      while (node.getBoundingClientRect().height < target && performance.now() - start < 5000) {
+        await new Promise(resolve => requestAnimationFrame(resolve))
+      }
+      const height = node.getBoundingClientRect().height
+      if (height !== target) throw new Error(`展开组件未达到目标高度：${height} / ${target}`)
+      return height
+    })
+    if (after <= before) throw new Error(`展开组件点击后高度未增长：${before} → ${after}`)
+    console.log(`[build-preview] 展开交互 ${before} → ${after}`)
     await page.reload({ waitUntil: 'load' })
     await page.waitForFunction(() => document.documentElement.dataset.previewReady === 'true', null, { timeout: 15000 })
     await page.frameLocator('.fp-preview').locator('body > section').first().waitFor({ timeout: 5000 })
