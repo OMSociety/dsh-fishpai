@@ -5,7 +5,7 @@
 <p>A WeChat Official Account editor in the DeepSeek Harness sidebar.</p>
 <p>Edit and annotate Markdown in the panel. The model can read a block-by-block diff and respond to your notes. Copy the formatted article into WeChat or export it as HTML.</p>
 <p>
-<a href="https://www.npmjs.com/package/dsh-fishpai"><img src="https://img.shields.io/npm/v/dsh-fishpai?color=4f6ef7&label=version" alt="Version"></a>
+<a href="https://github.com/OMSociety/dsh-fishpai/releases"><img src="https://img.shields.io/github/v/tag/OMSociety/dsh-fishpai?label=version&color=4f6ef7" alt="Version"></a>
 <a href="https://github.com/deepseek-ai/dsh"><img src="https://img.shields.io/badge/DSH-DeepSeek%20Harness-4D6BFE" alt="DSH"></a>
 <a href="LICENSE"><img src="https://img.shields.io/github/license/OMSociety/dsh-fishpai?color=4f6ef7" alt="License"></a>
 <a href="https://github.com/OMSociety/dsh-fishpai/stargazers"><img src="https://img.shields.io/github/stars/OMSociety/dsh-fishpai?color=4f6ef7" alt="Stars"></a>
@@ -24,7 +24,7 @@ Professional mode combines document-level canvas settings, semantic components, 
 
 ## Installation
 
-The current source supports only DSH `0.3.0-rc.1`. Open the FishPai editor in the right sidebar as the host owner.
+FishPai `2.3.0` supports only DSH `0.3.0-rc.1`. Open the FishPai editor in the right sidebar as the host owner.
 
 **Install from npm**
 

@@ -7,7 +7,7 @@
   <p>人在侧栏改字、加批注与占位；模型用<strong>块级 diff</strong> 看懂你改了什么、想要什么；成品可复制粘贴进公众号编辑器，也可导出自包含 HTML。</p>
 
   <p>
-    <a href="https://www.npmjs.com/package/dsh-fishpai"><img src="https://img.shields.io/npm/v/dsh-fishpai?color=4f6ef7&label=version" alt="Version"></a>
+    <a href="https://github.com/OMSociety/dsh-fishpai/releases"><img src="https://img.shields.io/github/v/tag/OMSociety/dsh-fishpai?label=version&color=4f6ef7" alt="Version"></a>
     <a href="https://github.com/deepseek-ai/dsh"><img src="https://img.shields.io/badge/DSH-DeepSeek%20Harness-4D6BFE" alt="DSH"></a>
     <a href="LICENSE"><img src="https://img.shields.io/github/license/OMSociety/dsh-fishpai?color=4f6ef7" alt="License"></a>
     <a href="https://github.com/OMSociety/dsh-fishpai/stargazers"><img src="https://img.shields.io/github/stars/OMSociety/dsh-fishpai?color=4f6ef7" alt="Stars"></a>
@@ -40,7 +40,7 @@
 
 ## 安装方式
 
-当前源码仅支持 DSH `0.3.0-rc.1`。请以宿主所有者身份打开右侧栏中的「鱼排编辑器」。
+鱼排 `2.3.0` 仅支持 DSH `0.3.0-rc.1`。请以宿主所有者身份打开右侧栏中的「鱼排编辑器」。
 
 **从 npm 安装**
 
