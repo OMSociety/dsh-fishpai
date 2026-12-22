@@ -9,12 +9,12 @@
   <p>
     <a href="https://github.com/OMSociety/dsh-fishpai/releases"><img src="https://img.shields.io/github/v/tag/OMSociety/dsh-fishpai?label=version&color=4f6ef7" alt="Version"></a>
     <a href="https://github.com/deepseek-ai/dsh"><img src="https://img.shields.io/badge/DSH-DeepSeek%20Harness-4D6BFE" alt="DSH"></a>
-    <a href="LICENSE"><img src="https://img.shields.io/github/license/OMSociety/dsh-fishpai?color=4f6ef7" alt="License"></a>
+    <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT--NA-4f6ef7" alt="License: MIT-NA"></a>
     <a href="https://github.com/OMSociety/dsh-fishpai/stargazers"><img src="https://img.shields.io/github/stars/OMSociety/dsh-fishpai?color=4f6ef7" alt="Stars"></a>
     <a href="https://github.com/OMSociety/dsh-fishpai/issues"><img src="https://img.shields.io/github/issues/OMSociety/dsh-fishpai?color=4f6ef7" alt="Issues"></a>
   </p>
 
-<a href="#这是什么">这是什么</a> • <a href="#效果">效果</a> • <a href="#安装方式">安装方式</a> • <a href="#模型工具">模型工具</a> • <a href="#面板快捷键">面板快捷键</a> • <a href="#开发">开发</a> • <a href="#许可证与作者">许可证与作者</a>
+<a href="#这是什么">这是什么</a> • <a href="#效果">效果</a> • <a href="#安装方式">安装方式</a> • <a href="#模型工具">模型工具</a> • <a href="#面板快捷键">面板快捷键</a> • <a href="#开发">开发</a> • <a href="#许可证与致谢">许可证与致谢</a>
 </div>
 
 ## 这是什么
@@ -23,7 +23,7 @@
 
 它同时支持**人与模型协同改稿**：双方围绕同一篇文档工作，人的手改与批注、模型的修改与建议，都能清晰衔接。
 
-快速模式使用本仓库维护的渲染内核与主题；专业模式提供文档级画布规格、语义组件与自由 HTML / SVG 创作区。署名与许可链条见 [`NOTICE.md`](NOTICE.md)。
+快速模式使用本仓库维护的渲染内核与主题；专业模式提供文档级画布规格、语义组件与自由 HTML / SVG 创作区。
 
 ## 效果
 
@@ -162,15 +162,10 @@ Bash / zsh 使用实际路径作为普通参数：
 npx tsx src/index.ts /path/to/article.html --json
 ```
 
-## 支持与致谢
+## 支持
 
-- 如果这个插件对你有帮助，欢迎点亮 Star，有问题和建议请提交 [Issue](https://github.com/OMSociety/dsh-fishpai/issues) 或 [Pull Request](https://github.com/OMSociety/dsh-fishpai/pulls)；动手前请读 [`CONTRIBUTING.md`](CONTRIBUTING.md)，安全相关问题走 [`SECURITY.md`](SECURITY.md) 的私密渠道。
+如果这个插件对你有帮助，欢迎点亮 Star，有问题和建议请提交 [Issue](https://github.com/OMSociety/dsh-fishpai/issues) 或 [Pull Request](https://github.com/OMSociety/dsh-fishpai/pulls)；动手前请读 [`CONTRIBUTING.md`](CONTRIBUTING.md)，安全相关问题走 [`SECURITY.md`](SECURITY.md) 的私密渠道。
 
-- [MoPai 墨排 / mopai-markdown](https://github.com/ye4wzp/mopai-markdown)（MIT）：快速管线的早期设计参考
-- [markdown-it](https://github.com/markdown-it/markdown-it)（MIT）与 [highlight.js](https://github.com/highlightjs/highlight.js)（BSD-3-Clause）：随包内嵌的 vendor 资产
-- [cheerio](https://cheerio.js.org/)（MIT）：导入现有文章时的 HTML 解析与语义分块
-- [DeepSeek Harness](https://github.com/deepseek-ai/dsh)：插件、右侧栏与技能的宿主
+## 许可证与致谢
 
-## 许可证与作者
-
-本项目以 [MIT 许可证](LICENSE)发布，由 [@OMSociety](https://github.com/OMSociety) 维护。第三方组件的许可与署名见 [`NOTICE.md`](NOTICE.md)。
+本项目由 [OMSociety](https://github.com/OMSociety) 维护，原创及修改部分采用 [MIT-NA](LICENSE) 许可。第三方内容按各自许可使用。详见[来源与致谢](NOTICE.md)。

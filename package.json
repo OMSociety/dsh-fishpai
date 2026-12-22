@@ -3,7 +3,7 @@
   "version": "2.3.0",
   "description": "DeepSeek Harness plugin: 鱼排 FishPai — WeChat Official Account typesetting and collaborative editing with a professional canvas, interactive components, and clipboard-ready output.",
   "type": "module",
-  "license": "MIT",
+  "license": "SEE LICENSE IN LICENSE",
   "author": "OMSociety (https://github.com/OMSociety)",
   "homepage": "https://github.com/OMSociety/dsh-fishpai#readme",
   "bugs": "https://github.com/OMSociety/dsh-fishpai/issues",

@@ -7,7 +7,7 @@
 <p>
 <a href="https://github.com/OMSociety/dsh-fishpai/releases"><img src="https://img.shields.io/github/v/tag/OMSociety/dsh-fishpai?label=version&color=4f6ef7" alt="Version"></a>
 <a href="https://github.com/deepseek-ai/dsh"><img src="https://img.shields.io/badge/DSH-DeepSeek%20Harness-4D6BFE" alt="DSH"></a>
-<a href="LICENSE"><img src="https://img.shields.io/github/license/OMSociety/dsh-fishpai?color=4f6ef7" alt="License"></a>
+<a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT--NA-4f6ef7" alt="License: MIT-NA"></a>
 <a href="https://github.com/OMSociety/dsh-fishpai/stargazers"><img src="https://img.shields.io/github/stars/OMSociety/dsh-fishpai?color=4f6ef7" alt="Stars"></a>
 <a href="https://github.com/OMSociety/dsh-fishpai/issues"><img src="https://img.shields.io/github/issues/OMSociety/dsh-fishpai?color=4f6ef7" alt="Issues"></a>
 </p></div>
@@ -16,7 +16,7 @@
 
 FishPai is a typesetting and editing tool for WeChat Official Accounts. Write, adjust the layout, and insert interactive components on one canvas. You and the model work on the same article: your edits, comments, and requests stay attached to the relevant text.
 
-Professional mode combines document-level canvas settings, semantic components, and custom HTML/SVG. Quick mode uses the bundled renderer and themes. See [NOTICE.md](NOTICE.md) for credits and licenses.
+Professional mode combines document-level canvas settings, semantic components, and custom HTML/SVG. Quick mode uses the bundled renderer and themes.
 
 ## Preview
 
@@ -140,14 +140,10 @@ For Bash or zsh, pass the path as a plain argument:
 npx tsx src/index.ts /path/to/article.html --json
 ```
 
-## Support and acknowledgments
+## Support
 
-- Star the project, open an [issue](https://github.com/OMSociety/dsh-fishpai/issues), or submit a [pull request](https://github.com/OMSociety/dsh-fishpai/pulls). Read [CONTRIBUTING.md](CONTRIBUTING.md) before contributing; report security concerns privately as described in [SECURITY.md](SECURITY.md).
-- [MoPai / mopai-markdown](https://github.com/ye4wzp/mopai-markdown) (MIT): early design reference for Quick mode.
-- [markdown-it](https://github.com/markdown-it/markdown-it) (MIT) and [highlight.js](https://github.com/highlightjs/highlight.js) (BSD-3-Clause): bundled vendor assets.
-- [Cheerio](https://cheerio.js.org/) (MIT): parses and segments imported HTML articles.
-- [DeepSeek Harness](https://github.com/deepseek-ai/dsh): hosts the plugin, sidebar, and skill.
+Star the project, open an [issue](https://github.com/OMSociety/dsh-fishpai/issues), or submit a [pull request](https://github.com/OMSociety/dsh-fishpai/pulls). Read [CONTRIBUTING.md](CONTRIBUTING.md) before contributing; report security concerns privately as described in [SECURITY.md](SECURITY.md).
 
-## License and author
+## License and acknowledgments
 
-FishPai is maintained by [@OMSociety](https://github.com/OMSociety) under the [MIT License](LICENSE). Third-party licenses and attributions are in [NOTICE.md](NOTICE.md).
+[OMSociety](https://github.com/OMSociety) maintains this project. Its original work and modifications are licensed under [MIT-NA](LICENSE). Third-party materials remain under their respective licenses. See [Sources and acknowledgments](NOTICE.md).
