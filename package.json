@@ -77,7 +77,7 @@
     "check:pack": "node scripts/check-pack.mjs"
   },
   "devDependencies": {
-    "@deepseek-ai/cordis": "4.3.0",
+    "@deepseek-ai/cordis": "4.2.1",
     "@deepseek-ai/dsh-tools": "0.3.0-rc.5",
     "@types/react": "~19.3",
     "@types/react-dom": "~19.3",
